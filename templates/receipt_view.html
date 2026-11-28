@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Receipt{% endblock %}
+{% block content %}
+<div class="page-head no-print"><h4>Receipt RCT-{{ '%05d'|format(r.id) }}</h4><div><button class="btn btn-primary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button> <a class="btn btn-light btn-sm" href="/customers/{{ r.party_id }}">Back to customer</a></div></div>
+<div class="card mx-auto" style="max-width:560px"><div class="card-body p-4">
+  <div class="text-center border-bottom pb-3 mb-3" style="border-color:#D4AF37!important;border-width:3px!important"><h4 class="mb-0">{{ shop.shop_name }}</h4><small>{{ shop.shop_address }} · GSTIN {{ shop.gstin }}</small><div class="fw-bold mt-2">PAYMENT RECEIPT</div></div>
+  <table class="table table-borderless table-sm mb-0"><tr><td>Receipt no</td><td class="text-end">RCT-{{ '%05d'|format(r.id) }}</td></tr><tr><td>Date</td><td class="text-end">{{ r.pay_date }}</td></tr>
+    <tr><td>Received from</td><td class="text-end">{{ r.customer }}</td></tr><tr><td>Mode</td><td class="text-end">{{ r.mode }}</td></tr>
+    <tr class="fs-5 fw-bold"><td>Amount</td><td class="text-end">{{ r.amount|inr(2) }}</td></tr><tr><td colspan="2" class="text-muted small">{{ r.amount|words }}</td></tr>
+    <tr><td>Outstanding after receipt</td><td class="text-end">{{ outstanding|inr(2) }}</td></tr></table>
+  <div class="text-end mt-4">Authorised signatory</div></div></div>
+{% endblock %}

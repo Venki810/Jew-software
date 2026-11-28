@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h4>Welcome back, {{ me.full_name.split()[0] }} 👋</h4><small class="text-dark opacity-75" id="asOf">Live from the database</small></div>
+  {% if can(me.role, 'sales') and me.role != 'Accountant' %}<a href="/sales/new" class="btn btn-gold"><i class="bi bi-plus-lg me-1"></i>New Invoice</a>{% endif %}
+</div>
+
+<!-- Row 1 : KPI cards -->
+<div class="row g-3 mb-3" id="kpiRow">
+  {% for i in range(6) %}<div class="col-6 col-md-4 col-xl-2"><div class="kpi skeleton" style="height:128px"></div></div>{% endfor %}
+</div>
+
+<!-- Row 2 -->
+<div class="row g-3 mb-3">
+  <div class="col-xl-6"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Sales Overview</h6>
+      <select id="ovRange" class="form-select form-select-sm w-auto"><option value="week">This Week</option><option value="month">This Month</option><option value="year">This Year</option></select></div>
+    <div class="card-body"><div class="chart-box"><canvas id="chOverview"></canvas></div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Sales by Category</h6><small class="text-muted" id="catPeriod"></small></div>
+    <div class="card-body"><div class="donut-wrap"><canvas id="chCategory"></canvas><div class="donut-center"><i class="bi bi-gem"></i></div></div><div id="catLegend" class="mt-3"></div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Collection Summary</h6><small class="text-muted" id="colPeriod"></small></div>
+    <div class="card-body" id="collection"></div></div></div>
+</div>
+
+<!-- Row 3 -->
+<div class="row g-3 mb-3">
+  <div class="col-lg-6 col-xl-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Top 5 Best Selling Items</h6><small class="text-muted" id="topPeriod"></small></div>
+    <div class="card-body pt-2"><table class="table table-sm mb-2"><thead><tr><th>Item</th><th class="text-end">Net Wt (gm)</th><th class="text-end">Sales</th></tr></thead><tbody id="topItems"></tbody></table>
+      <a href="/inventory" class="small fw-semibold text-decoration-none">View All Items <i class="bi bi-arrow-right"></i></a></div></div></div>
+  <div class="col-lg-6 col-xl-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Stock Summary</h6></div>
+    <div class="card-body pt-2" id="stockSummary"></div></div></div>
+  <div class="col-xl-4"><div class="card h-100 low-card">
+    <div class="card-header"><h6 class="card-title text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Low Stock Alert (<span id="lowCount">0</span> items)</h6></div>
+    <div class="card-body pt-2"><table class="table table-sm mb-2" style="--bs-table-bg:transparent"><thead><tr><th>Item</th><th>Purity</th><th class="text-end">Net Wt</th><th>Status</th></tr></thead><tbody id="lowItems"></tbody></table>
+      <a href="/inventory?low=1" class="small fw-semibold text-danger text-decoration-none">View All Low Stock <i class="bi bi-arrow-right"></i></a></div></div></div>
+</div>
+
+<!-- Row 4 -->
+<div class="row g-3">
+  <div class="col-lg-6 col-xl-5"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Monthly Profit Trend</h6><select id="pfYear" class="form-select form-select-sm w-auto"></select></div>
+    <div class="card-body"><div class="chart-box" style="height:250px"><canvas id="chProfit"></canvas></div></div></div></div>
+  <div class="col-lg-6 col-xl-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Recent Transactions</h6></div>
+    <div class="card-body pt-1" id="recent"></div></div></div>
+  <div class="col-xl-3"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title">Branch Wise Sales</h6><small class="text-muted" id="brPeriod"></small></div>
+    <div class="card-body"><div class="chart-box" style="height:250px"><canvas id="chBranch"></canvas></div></div></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

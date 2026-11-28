@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ sale.invoice_no }}{% endblock %}
+{% block head %}<style>
+.paper{background:#fff;color:#111;max-width:900px;margin:0 auto;padding:28px 32px;border-radius:6px;box-shadow:var(--card-shadow);font-size:.85rem}
+.paper.thermal{max-width:330px;padding:14px;font-size:.74rem}
+.paper h2{font-family:Poppins,sans-serif;color:#0B1F4B;font-size:1.4rem;margin:0}
+.paper table{width:100%}.paper th{background:#0B1F4B;color:#fff;font-size:.72rem;padding:5px 6px}.paper td{padding:5px 6px;border-bottom:1px solid #e5e5e5}
+.paper .r{text-align:right}.paper .gold{border-bottom:3px solid #D4AF37}
+.cancelled-mark{position:absolute;top:40%;left:20%;font-size:4rem;color:rgba(220,0,0,.25);transform:rotate(-20deg);font-weight:800;pointer-events:none}
+@media print{.paper{box-shadow:none;max-width:none;padding:0}}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head no-print"><h4>Invoice {{ sale.invoice_no }}</h4>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
+    <a class="btn btn-outline-dark btn-sm" target="_blank" href="/invoice/{{ sale.id }}/pdf?format=a4"><i class="bi bi-file-earmark-pdf me-1"></i>A4 PDF</a>
+    <a class="btn btn-outline-dark btn-sm" target="_blank" href="/invoice/{{ sale.id }}/pdf?format=thermal"><i class="bi bi-receipt me-1"></i>Thermal PDF</a>
+    <a class="btn btn-light btn-sm" href="?format={{ 'a4' if fmt == 'thermal' else 'thermal' }}"><i class="bi bi-arrow-left-right me-1"></i>{{ 'A4' if fmt == 'thermal' else 'Thermal' }} preview</a>
+    <button class="btn btn-success btn-sm" id="waBtn"><i class="bi bi-whatsapp me-1"></i>WhatsApp</button>
+    {% if sale.status == 'active' and me.role in ('Admin', 'Manager') %}<button class="btn btn-outline-danger btn-sm" id="cancelBtn"><i class="bi bi-x-octagon me-1"></i>Cancel invoice</button>{% endif %}
+    <a class="btn btn-light btn-sm" href="/sales/new"><i class="bi bi-plus-lg"></i> New</a>
+  </div></div>
+
+<div class="paper {{ 'thermal' if fmt|lower == 'thermal' }}" style="position:relative">
+  {% if sale.status == 'cancelled' %}<div class="cancelled-mark">CANCELLED</div>{% endif %}
+  <div class="d-flex justify-content-between gold pb-2 mb-2 {{ 'flex-column text-center' if fmt|lower == 'thermal' }}">
+    <div><h2>{{ shop.shop_name }}</h2>{{ shop.shop_address }}<br>Ph: {{ shop.shop_phone }} · GSTIN: <b>{{ shop.gstin }}</b></div>
+    <div class="{{ '' if fmt|lower == 'thermal' else 'text-end' }}"><b style="font-size:1.1rem">TAX INVOICE</b><br>No: <b>{{ sale.invoice_no }}</b><br>Date: {{ sale.sale_date }} {{ sale.sale_time or '' }}<br>Branch: {{ sale.branch }}</div></div>
+  <div class="mb-2"><b>Bill to:</b> {{ sale.customer }} {% if sale.cphone %}· {{ sale.cphone }}{% endif %}{% if sale.cgstin %}· GSTIN {{ sale.cgstin }}{% endif %}<br>{{ sale.caddr or '' }} {{ sale.ccity or '' }}</div>
+  <div class="table-responsive"><table><thead><tr><th>#</th><th>Tag</th><th>Description</th><th>Purity</th><th class="r">Gross g</th><th class="r">Net g</th><th class="r">Rate/g</th><th class="r">Making</th><th class="r">Wastage</th><th class="r">Stone</th><th class="r">Amount</th></tr></thead><tbody>
+    {% for it in items %}<tr><td>{{ loop.index }}</td><td>{{ it.tag_no or '' }}</td><td>{{ it.description }}</td><td>{{ it.purity or '' }}</td><td class="r">{{ it.gross_wt|wt }}</td><td class="r">{{ it.net_wt|wt }}</td>
+      <td class="r">{{ it.rate|inr(2, False) }}</td><td class="r">{{ it.making_amount|inr(2, False) }}</td><td class="r">{{ it.wastage_amount|inr(2, False) }}</td><td class="r">{{ it.stone_charge|inr(2, False) }}</td><td class="r"><b>{{ it.line_total|inr(2, False) }}</b></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="row mt-3"><div class="col-sm-6"><b>Amount in words</b><br>{{ sale.total|words }}<br><br><b>Payment</b><br>{% for p in payments %}{{ p.mode }}: {{ p.amount|inr(2) }}{{ ', ' if not loop.last }}{% else %}-{% endfor %}<br><br><small>{{ shop.bank_details }}</small></div>
+    <div class="col-sm-6"><table>
+      <tr><td>Sub-total</td><td class="r">{{ sale.subtotal|inr(2) }}</td></tr><tr><td>Discount</td><td class="r">- {{ sale.discount|inr(2) }}</td></tr><tr><td>Taxable value</td><td class="r">{{ sale.taxable|inr(2) }}</td></tr>
+      <tr><td>GST {{ shop.gst_metal }}% on metal (CGST+SGST)</td><td class="r">{{ sale.gst_metal|inr(2) }}</td></tr><tr><td>GST {{ shop.gst_making }}% on making (CGST+SGST)</td><td class="r">{{ sale.gst_making|inr(2) }}</td></tr>
+      {% if sale.old_gold_value %}<tr><td>Old gold ({{ sale.old_gold_wt|wt }} g {{ sale.old_gold_purity }})</td><td class="r">- {{ sale.old_gold_value|inr(2) }}</td></tr>{% endif %}
+      <tr><td>Round off</td><td class="r">{{ '%+.2f'|format(sale.round_off) }}</td></tr>
+      <tr style="background:#f3e7b3"><td><b>GRAND TOTAL</b></td><td class="r"><b>{{ sale.total|inr(2) }}</b></td></tr>
+      <tr><td>Paid</td><td class="r">{{ sale.paid|inr(2) }}</td></tr><tr><td>Balance</td><td class="r"><b>{{ sale.balance|inr(2) }}</b></td></tr></table></div></div>
+  <hr><small>{{ shop.terms }}</small><div class="text-end mt-4">Authorised signatory</div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+const SALE = {{ {'id': sale.id, 'no': sale.invoice_no, 'total': sale.total, 'balance': sale.balance, 'phone': sale.cphone, 'customer': sale.customer, 'shop': shop.shop_name}|tojson }};
+$('#waBtn').addEventListener('click', () => {
+  let ph = (SALE.phone || '').replace(/\D/g, ''); if (ph.length === 10) ph = '91' + ph;
+  const text = `Dear ${SALE.customer},\nThank you for shopping at ${SALE.shop}.\nInvoice ${SALE.no}\nTotal: ${inr(SALE.total)}${SALE.balance > 0 ? '\nBalance due: ' + inr(SALE.balance) : ''}\nView: ${location.origin}/invoice/${SALE.id}`;
+  window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+});
+$('#cancelBtn')?.addEventListener('click', async () => {
+  if (!confirm('Cancel this invoice? Stock is returned and its payments are reversed.')) return;
+  try { await api('/api/invoices/' + SALE.id + '/cancel', {method: 'POST'}); location.reload(); } catch (e) { fail(e); }
+});
+</script>{% endblock %}

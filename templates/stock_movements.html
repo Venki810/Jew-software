@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Stock Movements{% endblock %}
+{% block content %}
+<div class="page-head"><h4><i class="bi bi-arrow-down-up me-2"></i>Stock Movements</h4><a href="/inventory" class="btn btn-light btn-sm">Back to items</a></div>
+<div class="card"><div class="card-body"><div class="table-responsive"><table class="table table-sm table-hover align-middle">
+<thead><tr><th>Date</th><th>Tag</th><th>Item</th><th>Movement</th><th class="text-end">Qty</th><th class="text-end">Net wt (g)</th><th>Source</th><th>Note</th><th>Branch</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="small text-muted">Latest 300 movements. Sales, purchases and manual adjustments all write here.</div></div></div>
+{% endblock %}
+{% block scripts %}<script>
+api('/api/crud/stock-movements').then(d => {
+  $('#tb').innerHTML = d.rows.map(r => `<tr><td>${r.move_date}</td><td>${esc(r.tag_no)}</td><td>${esc(r.name)}</td>
+  <td><span class="badge text-bg-${r.movement_type === 'in' ? 'success' : 'danger'}">${r.movement_type === 'in' ? 'IN' : 'OUT'}</span></td><td class="num">${r.qty}</td><td class="num">${wt3(r.net_wt)}</td>
+  <td>${esc(r.ref_type || '')}</td><td>${esc(r.note || '')}</td><td>${esc(r.branch || '')}</td></tr>`).join('') || '<tr><td colspan=9 class="text-center text-muted py-4">No movements yet</td></tr>';
+}).catch(fail);
+</script>{% endblock %}

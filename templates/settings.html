@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><h4><i class="bi bi-gear me-2"></i>Settings</h4></div>
+<div class="row g-3">
+  <div class="col-xl-5"><div class="card h-100"><div class="card-header"><h6 class="card-title"><i class="bi bi-graph-up-arrow me-1"></i>Live metal rates</h6><small class="text-muted">Shown on the login ticker, sidebar and used for billing</small></div>
+    <form class="card-body" id="rateForm"><div class="row g-3">
+      <div class="col-6"><label class="form-label">Gold 24K ₹ / gm</label><input id="r_gold24" type="number" step="0.01" min="1" class="form-control" required></div>
+      <div class="col-6"><label class="form-label">Gold 22K ₹ / gm</label><input id="r_gold22" type="number" step="0.01" min="1" class="form-control" required></div>
+      <div class="col-6"><label class="form-label">Silver ₹ / 1 Kg</label><input id="r_silver" type="number" step="1" min="1" class="form-control" required></div>
+      <div class="col-6"><label class="form-label">Platinum ₹ / gm</label><input id="r_platinum" type="number" step="0.01" min="1" class="form-control" required></div>
+      <div class="col-12"><button class="btn btn-gold"><i class="bi bi-check2 me-1"></i>Update rates</button> <button type="button" class="btn btn-light" id="link22">22K = 24K × 22/24</button>
+        <div class="form-text">Every change is stored with date &amp; time in <code>metal_rates</code> (history kept), so the % arrows compare with the previous entry. Type today's rates here each morning.</div></div></div>
+      <hr><h6 class="small text-uppercase text-muted">Recent changes</h6><div class="table-responsive" style="max-height:200px"><table class="table table-sm small mb-0"><tbody id="rateHist"></tbody></table></div></form></div></div>
+
+  <div class="col-xl-7"><div class="card h-100"><div class="card-header"><h6 class="card-title"><i class="bi bi-shop me-1"></i>Shop, GST &amp; invoice</h6></div>
+    <form class="card-body" id="setForm"><div class="row g-3">
+      <div class="col-md-6"><label class="form-label">Shop name</label><input id="s_shop_name" class="form-control"></div>
+      <div class="col-md-6"><label class="form-label">GSTIN</label><input id="s_gstin" class="form-control" maxlength="15"></div>
+      <div class="col-12"><label class="form-label">Address</label><input id="s_shop_address" class="form-control"></div>
+      <div class="col-md-4"><label class="form-label">Phone</label><input id="s_shop_phone" class="form-control"></div>
+      <div class="col-md-4"><label class="form-label">Email</label><input id="s_shop_email" class="form-control"></div>
+      <div class="col-md-2"><label class="form-label">State</label><input id="s_state" class="form-control"></div>
+      <div class="col-md-2"><label class="form-label">Code</label><input id="s_state_code" class="form-control"></div>
+      <div class="col-md-3"><label class="form-label">Invoice prefix</label><input id="s_invoice_prefix" class="form-control"></div>
+      <div class="col-md-3"><label class="form-label">Default print format</label><select id="s_invoice_format" class="form-select"><option>A4</option><option>thermal</option></select></div>
+      <div class="col-md-3"><label class="form-label">GST % on metal</label><input id="s_gst_metal" type="number" step="0.01" class="form-control"></div>
+      <div class="col-md-3"><label class="form-label">GST % on making</label><input id="s_gst_making" type="number" step="0.01" class="form-control"></div>
+      <div class="col-12"><label class="form-label">Bank details (printed on invoice)</label><input id="s_bank_details" class="form-control"></div>
+      <div class="col-12"><label class="form-label">Terms &amp; conditions</label><textarea id="s_terms" rows="3" class="form-control"></textarea></div>
+      <div class="col-12"><button class="btn btn-primary"><i class="bi bi-save me-1"></i>Save settings</button></div></div></form></div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+const KEYS = ['shop_name', 'gstin', 'shop_address', 'shop_phone', 'shop_email', 'state', 'state_code', 'invoice_prefix', 'invoice_format', 'gst_metal', 'gst_making', 'bank_details', 'terms'];
+async function load() {
+  const s = (await api('/api/settings')).settings; KEYS.forEach(k => $('#s_' + k).value = s[k] ?? '');
+  const r = await (await fetch('/api/rates')).json(); const m = Object.fromEntries(r.map(x => [x.metal, x.rate]));
+  $('#r_gold24').value = m.Gold24; $('#r_gold22').value = m.Gold22; $('#r_silver').value = m.Silver; $('#r_platinum').value = m.Platinum;
+  const h = await api('/api/rates/history');
+  $('#rateHist').innerHTML = h.rows.slice(0, 12).map(x => `<tr><td>${x.created_at}</td><td>${x.metal}</td><td class="num">${inr(x.rate)}</td></tr>`).join('');
+}
+$('#link22').addEventListener('click', () => { $('#r_gold22').value = ((+$('#r_gold24').value) * 22 / 24).toFixed(2); });
+$('#rateForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { const d = await api('/api/rates', {method: 'POST', body: {gold24: $('#r_gold24').value, gold22: $('#r_gold22').value, silver: $('#r_silver').value, platinum: $('#r_platinum').value}}); toast(d.changed ? d.changed + ' rate(s) updated' : 'No change'); load(); loadRates(); } catch (x) { fail(x); }
+});
+$('#setForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = {}; KEYS.forEach(k => body[k] = $('#s_' + k).value);
+  try { await api('/api/settings', {method: 'POST', body}); toast('Settings saved'); } catch (x) { fail(x); }
+});
+load().catch(fail);
+</script>{% endblock %}

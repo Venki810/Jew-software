@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Backup{% endblock %}
+{% block content %}
+<div class="page-head"><h4><i class="bi bi-cloud-arrow-up me-2"></i>Backup &amp; Restore</h4></div>
+<div class="row g-3">
+  <div class="col-lg-5"><div class="card mb-3"><div class="card-body">
+    <h6 class="card-title mb-2">One-click backup</h6><p class="text-muted small">Makes a consistent copy of the whole SQLite database (safe even while staff are billing) and stores it in the <code>backups/</code> folder.</p>
+    <button class="btn btn-gold" id="mk"><i class="bi bi-database-down me-1"></i>Backup now</button> <a class="btn btn-outline-primary" id="dlLatest" href="#"><i class="bi bi-download me-1"></i>Download latest</a></div></div>
+    <div class="card"><div class="card-body"><h6 class="card-title mb-2">Restore from a file</h6><p class="text-muted small">Upload a <code>.db</code> backup. A safety copy of the current data is taken first. Everyone must sign in again afterwards if the users table changes.</p>
+      <form id="up" class="d-flex gap-2"><input type="file" id="file" accept=".db" class="form-control" required><button class="btn btn-danger">Restore</button></form></div></div></div>
+  <div class="col-lg-7"><div class="card"><div class="card-header"><h6 class="card-title">Saved backups</h6></div><div class="card-body"><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>File</th><th>Created</th><th class="text-end">Size</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div></div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+let FILES = [];
+async function load() {
+  FILES = (await api('/api/backup/list')).files;
+  $('#tb').innerHTML = FILES.map(f => `<tr><td>${esc(f.name)}</td><td>${f.created}</td><td class="num">${(f.size / 1048576).toFixed(2)} MB</td><td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="/backup/download/${encodeURIComponent(f.name)}"><i class="bi bi-download"></i></a> <button class="btn btn-sm btn-outline-danger" data-n="${esc(f.name)}">Restore</button></td></tr>`).join('') || '<tr><td colspan=4 class="text-center text-muted py-3">No backups yet</td></tr>';
+  $('#dlLatest').href = FILES[0] ? '/backup/download/' + encodeURIComponent(FILES[0].name) : '#';
+}
+$('#mk').addEventListener('click', async () => { try { const d = await api('/api/backup/create', {method: 'POST'}); toast('Backup created: ' + d.name); load(); } catch (x) { fail(x); } });
+$('#tb').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-n]'); if (!b || !confirm('Replace ALL current data with ' + b.dataset.n + '?')) return;
+  try { await api('/api/backup/restore', {method: 'POST', body: {name: b.dataset.n}}); toast('Restored'); setTimeout(() => location.reload(), 800); } catch (x) { fail(x); }
+});
+$('#up').addEventListener('submit', async e => {
+  e.preventDefault(); if (!confirm('Replace ALL current data with the uploaded file?')) return;
+  const fd = new FormData(); fd.append('file', $('#file').files[0]);
+  try { await api('/api/backup/restore', {method: 'POST', body: fd}); toast('Restored'); setTimeout(() => location.reload(), 800); } catch (x) { fail(x); }
+});
+load().catch(fail);
+</script>{% endblock %}

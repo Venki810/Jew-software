@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ cfg.title }}{% endblock %}
+{% block content %}
+<div class="page-head"><h4><i class="bi bi-{{ cfg.icon }} me-2"></i>{{ cfg.title }}</h4>
+  <div class="d-flex gap-2">{% if can_edit %}<button class="btn btn-gold" id="addBtn"><i class="bi bi-plus-lg me-1"></i>Add new</button>{% endif %}</div></div>
+
+{% if name == 'branches' %}<div class="row g-3 mb-3" id="branchCards"></div>{% endif %}
+
+<div class="card"><div class="card-body">
+  <div class="row g-2 mb-3">
+    <div class="col-md-5"><div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span><input id="q" class="form-control" placeholder="Search…"></div></div>
+    {% if name == 'items' %}
+    <div class="col-6 col-md-3"><select id="catFilter" class="form-select"><option value="">All categories</option>{% for v, l in options.categories %}<option>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-3 d-flex align-items-center"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="lowFilter"><label class="form-check-label" for="lowFilter">Low stock only</label></div></div>
+    {% endif %}
+  </div>
+  <div class="table-responsive"><table class="table table-hover table-sm align-middle"><thead><tr id="thead"></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="small text-muted" id="count"></div>
+</div></div>
+
+{% if name == 'employees' %}
+<div class="card mt-3"><div class="card-header"><h6 class="card-title"><i class="bi bi-shield-check me-1"></i>Roles &amp; permissions</h6></div><div class="card-body"><div class="table-responsive">
+  <table class="table table-sm text-center mb-0"><thead><tr><th class="text-start">Role</th>{% for m in ['dashboard','sales','purchase','inventory','customers','suppliers','accounts','gst','branch','reports','employees','settings','backup'] %}<th class="small">{{ m }}</th>{% endfor %}</tr></thead><tbody>
+  {% for r, mods in perms.items() %}<tr><td class="text-start fw-semibold">{{ r }}</td>{% for m in ['dashboard','sales','purchase','inventory','customers','suppliers','accounts','gst','branch','reports','employees','settings','backup'] %}
+    <td>{% if m in ('employees','settings','backup') %}{{ '✅' if r == 'Admin' else '—' }}{% elif '*' in mods or m in mods %}{{ '👁' if (r == 'Salesperson' and m == 'inventory') or (r == 'Accountant' and m == 'sales') else '✅' }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table><div class="form-text">✅ full access · 👁 view only · — no access. Accounts created with the "Date of Birth" option wait here (Status = Disabled) until an Admin activates them.</div></div></div></div>
+{% endif %}
+
+<!-- add / edit modal -->
+<div class="modal fade" id="rowModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><form class="modal-content" id="rowForm">
+  <div class="modal-header"><h5 class="modal-title" id="rowTitle"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><div class="row g-3" id="rowFields"></div></div>
+  <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save</button></div>
+</form></div></div>
+
+{% if name == 'items' %}
+<div class="modal fade" id="stockModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="stockForm">
+  <div class="modal-header"><h5 class="modal-title" id="stockTitle">Stock in / out</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><div class="row g-3">
+    <div class="col-6"><label class="form-label">Movement</label><select id="stType" class="form-select"><option value="in">Stock IN (+)</option><option value="out">Stock OUT (−)</option></select></div>
+    <div class="col-6"><label class="form-label">Quantity (pieces)</label><input id="stQty" type="number" min="1" step="1" value="1" class="form-control" required></div>
+    <div class="col-12"><label class="form-label">Note</label><input id="stNote" class="form-control" placeholder="e.g. Received from karigar / sent for repair"></div></div></div>
+  <div class="modal-footer"><button class="btn btn-primary">Save movement</button></div></form></div></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if name == 'items' %}<script src="{{ url_for('static', filename='vendor/barcode/JsBarcode.all.min.js') }}"></script>{% endif %}
+<script>
+const NAME = {{ name|tojson }}, CFG = {{ cfg|tojson }}, OPTS = {{ options|tojson }}, CAN_EDIT = {{ can_edit|tojson }}, TODAY = {{ today|tojson }};
+let ROWS = [], editing = null;
+const modal = new bootstrap.Modal('#rowModal');
+const qs = new URLSearchParams(location.search);
+if (qs.get('category') && $('#catFilter')) $('#catFilter').value = qs.get('category');
+if (qs.get('low') === '1' && $('#lowFilter')) $('#lowFilter').checked = true;
+
+function cell(r, c) {
+  const [key, , type] = c, v = r[key];
+  if (type === 'inr') return `<td class="num ${v > 0 && (key === 'outstanding' || key === 'payable') ? 'text-danger fw-semibold' : ''}">${inr(v)}</td>`;
+  if (type === 'wt') return `<td class="num">${wt3(v)}</td>`;
+  if (type === 'badge') return `<td><span class="badge text-bg-${v === 'Critical' ? 'warning' : v === 'Low' ? 'danger' : 'success'}">${v}</span></td>`;
+  if (type === 'active') return `<td><span class="badge text-bg-${v ? 'success' : 'secondary'}">${v ? 'Active' : 'Pending / disabled'}</span></td>`;
+  if (key === 'name' && CFG.row_link) return `<td><a class="fw-semibold text-decoration-none" href="${CFG.row_link.replace('{id}', r.id)}">${esc(v)}</a></td>`;
+  return `<td>${esc(v ?? '')}</td>`;
+}
+function render() {
+  $('#thead').innerHTML = CFG.columns.map(c => `<th class="${['inr', 'wt'].includes(c[2]) ? 'text-end' : ''}">${c[1]}</th>`).join('') + '<th></th>';
+  $('#tb').innerHTML = ROWS.length ? ROWS.map(r => {
+    let act = '';
+    if (NAME === 'items') act += `<button class="btn btn-sm btn-outline-secondary" data-a="tag" data-id="${r.id}" title="Print barcode tag"><i class="bi bi-upc-scan"></i></button> ` + (CAN_EDIT ? `<button class="btn btn-sm btn-outline-success" data-a="stock" data-id="${r.id}" title="Stock in/out"><i class="bi bi-arrow-down-up"></i></button> ` : '');
+    if (NAME === 'employees' && r.fingerprint === 'Yes') act += `<button class="btn btn-sm btn-outline-warning" data-a="fp" data-id="${r.id}" title="Remove enrolled fingerprint"><i class="bi bi-fingerprint"></i></button> `;
+    if (CAN_EDIT) act += `<button class="btn btn-sm btn-outline-primary" data-a="edit" data-id="${r.id}"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-danger" data-a="del" data-id="${r.id}"><i class="bi bi-trash"></i></button>`;
+    return '<tr>' + CFG.columns.map(c => cell(r, c)).join('') + `<td class="text-end text-nowrap">${act}</td></tr>`;
+  }).join('') : `<tr><td colspan="${CFG.columns.length + 1}" class="text-center text-muted py-4">Nothing found</td></tr>`;
+  $('#count').textContent = ROWS.length + ' record(s)';
+}
+async function load() {
+  const p = new URLSearchParams({q: $('#q').value});
+  if ($('#catFilter')?.value) p.set('category', $('#catFilter').value);
+  if ($('#lowFilter')?.checked) p.set('low', 1);
+  ROWS = (await api(`/api/crud/${NAME}?` + p)).rows; render();
+}
+let t; ['q', 'catFilter', 'lowFilter'].forEach(i => $('#' + i)?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => load().catch(fail), 250); }));
+
+function fieldHtml(f, v) {
+  const id = 'f_' + f.name, req = f.required ? 'required' : '';
+  let input;
+  if (f.type === 'select') {
+    const opts = typeof f.options === 'string' ? OPTS[f.options] : f.options;
+    input = `<select id="${id}" class="form-select" ${req}>${f.options === 'branches' ? '<option value="">—</option>' : ''}${opts.map(([val, lab]) => `<option value="${val}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
+  } else {
+    const extra = f.type === 'number' ? `step="${f.step || 'any'}" min="0"` : f.name === 'pin' ? 'inputmode="numeric" maxlength="6" pattern="\\d{4,6}"' : '';
+    input = `<input id="${id}" type="${f.type}" class="form-control" value="${esc(v ?? '')}" ${extra} ${req} autocomplete="${f.type === 'password' ? 'new-password' : 'off'}">`;
+  }
+  return `<div class="col-md-6"><label class="form-label" for="${id}">${f.label}</label>${input}</div>`;
+}
+function openForm(row) {
+  editing = row;
+  $('#rowTitle').textContent = (row ? 'Edit ' : 'Add ') + CFG.title.replace(/s$/, '');
+  $('#rowFields').innerHTML = CFG.fields.map(f => {
+    let v = row ? row[f.name] : (f.default === 'today' ? TODAY : (f.type === 'number' ? (f.name === 'low_stock_threshold' ? 2 : '') : ''));
+    if (f.name === 'is_active' && !row) v = 1;
+    return fieldHtml(f, v);
+  }).join('');
+  modal.show();
+}
+$('#addBtn')?.addEventListener('click', () => openForm(null));
+$('#rowForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = {};
+  CFG.fields.forEach(f => { const el = $('#f_' + f.name); if (el) body[f.name] = el.value; });
+  try {
+    await api(editing ? `/api/crud/${NAME}/${editing.id}` : `/api/crud/${NAME}`, {method: editing ? 'PUT' : 'POST', body});
+    modal.hide(); toast('Saved'); await load();
+  } catch (x) { fail(x); }
+});
+
+let stockId = null;
+$('#tb').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const r = ROWS.find(x => x.id == b.dataset.id);
+  try {
+    if (b.dataset.a === 'edit') openForm(r);
+    else if (b.dataset.a === 'del') {
+      if (!confirm('Delete this record? (If it is already used in bills it will be archived instead.)')) return;
+      const d = await api(`/api/crud/${NAME}/${r.id}`, {method: 'DELETE'}); toast(d.message || 'Deleted'); load();
+    } else if (b.dataset.a === 'fp') {
+      if (!confirm('Remove the enrolled fingerprint for ' + r.full_name + '?')) return;
+      await api(`/api/crud/employees/${r.id}/clear-fingerprint`, {method: 'POST'}); toast('Fingerprint removed'); load();
+    } else if (b.dataset.a === 'stock') {
+      stockId = r.id; $('#stockTitle').textContent = 'Stock in / out - ' + r.name; new bootstrap.Modal('#stockModal').show();
+    } else if (b.dataset.a === 'tag') printTag(r);
+  } catch (x) { fail(x); }
+});
+$('#stockForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api(`/api/crud/items/${stockId}/stock`, {method: 'POST', body: {type: $('#stType').value, qty: $('#stQty').value, note: $('#stNote').value}});
+    bootstrap.Modal.getInstance('#stockModal').hide(); toast('Stock updated'); load();
+  } catch (x) { fail(x); }
+});
+
+/* barcode price-tag label (prints from the browser) */
+function printTag(r) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  JsBarcode(svg, r.barcode || r.tag_no, {format: 'CODE128', height: 42, width: 1.6, fontSize: 12, margin: 0});
+  const w = window.open('', '_blank', 'width=420,height=420');
+  w.document.write(`<html><title>Tag ${esc(r.tag_no)}</title><style>body{font-family:Arial;margin:0;display:grid;place-items:center;height:100vh}
+    .tag{width:60mm;border:1px dashed #999;padding:3mm;text-align:center;font-size:11px}b{font-size:13px}</style>
+    <div class="tag"><b>{{ shop_name|e }}</b><br>${esc(r.name)}<br>${esc(r.purity || '')} · Net ${wt3(r.net_wt)} g · Gross ${wt3(r.gross_wt)} g${r.huid ? '<br>HUID: ' + esc(r.huid) : ''}<br>${svg.outerHTML}</div>
+    <script>setTimeout(()=>print(),300)<\/script></html>`);
+  w.document.close();
+}
+
+if (NAME === 'branches') api('/api/branches/summary').then(d => {
+  $('#branchCards').innerHTML = d.rows.map(b => `<div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+    <div class="d-flex justify-content-between"><h6 class="mb-0">${esc(b.name)}</h6><i class="bi bi-shop text-primary"></i></div><small class="text-muted">${esc(b.city || '')}</small>
+    <div class="tot-row mt-2"><span>This month sales</span><b>${inr(b.month_sales)}</b></div><div class="tot-row"><span>Invoices (month)</span><b>${b.invoices}</b></div>
+    <div class="tot-row"><span>Stock pieces</span><b>${num(b.stock_qty)}</b></div><div class="tot-row"><span>Stock weight</span><b>${wt3(b.stock_wt)} g</b></div>
+    <div class="tot-row"><span>Stock value</span><b>${inr(b.stock_value)}</b></div></div></div></div>`).join('');
+}).catch(fail);
+load().catch(fail);
+</script>{% endblock %}

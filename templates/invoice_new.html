@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}New Invoice{% endblock %}
+{% block content %}
+<div class="page-head"><h4><i class="bi bi-receipt-cutoff me-2"></i>New Sales Invoice</h4><a href="/sales" class="btn btn-light btn-sm"><i class="bi bi-list-ul me-1"></i>All invoices</a></div>
+<div class="row g-3" id="billApp" data-gm="{{ gm }}" data-gk="{{ gk }}">
+  <div class="col-xl-9">
+    <div class="card mb-3"><div class="card-body"><div class="row g-3 align-items-end">
+      <div class="col-md-5"><label class="form-label">Customer</label>
+        <div class="input-group"><select id="customer" class="form-select">{% for c in customers %}<option value="{{ c.id }}">{{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>{% endfor %}</select>
+        <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#custModal" title="Add customer"><i class="bi bi-person-plus"></i></button></div></div>
+      <div class="col-md-3"><label class="form-label">Invoice date</label><input id="invDate" type="date" class="form-control" value="{{ today }}"></div>
+      <div class="col-md-4"><label class="form-label">Branch</label><select id="branch" class="form-select">{% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if b.id == me.branch_id }}>{{ b.name }}</option>{% endfor %}</select></div>
+    </div></div></div>
+
+    <div class="card"><div class="card-header"><h6 class="card-title">Items</h6>
+      <div class="d-flex gap-2 flex-wrap">
+        <div class="position-relative"><input id="itemSearch" class="form-control form-control-sm" style="width:260px" placeholder="🔍 Scan / search tag, name…" autocomplete="off">
+          <div id="itemResults" class="search-results" style="top:34px;max-height:300px;overflow:auto"></div></div>
+        <button class="btn btn-sm btn-outline-primary" id="addRow" type="button"><i class="bi bi-plus-lg"></i> Manual row</button></div></div>
+      <div class="card-body pt-2"><div class="table-responsive"><table class="table table-sm invoice-table align-middle mb-0">
+        <thead><tr><th>Tag</th><th style="min-width:150px">Item</th><th>Category</th><th>Purity</th><th>Gross g</th><th>Net g</th><th>Stone g</th><th>Rate/g ₹</th><th>Making</th><th>Wastage %</th><th>Stone ₹</th><th class="text-end">Amount</th><th></th></tr></thead>
+        <tbody id="rows"></tbody></table></div>
+        <div class="text-muted small mt-2" id="emptyHint"><i class="bi bi-info-circle me-1"></i>Search a tag/item above (prices fill from today's live rate) or add a manual row.</div></div></div>
+    <div class="card mt-3"><div class="card-body"><label class="form-label">Notes</label><input id="notes" class="form-control" placeholder="Optional note printed on the invoice"></div></div>
+  </div>
+
+  <div class="col-xl-3"><div class="card sticky-total"><div class="card-body">
+    <h6 class="card-title mb-2">Bill summary</h6>
+    <div class="tot-row"><span>Metal value</span><b id="tMetal">₹ 0</b></div>
+    <div class="tot-row"><span>Making + wastage + stone</span><b id="tOther">₹ 0</b></div>
+    <div class="tot-row"><span>Sub-total</span><b id="tSub">₹ 0</b></div>
+    <div class="tot-row align-items-center"><span>Discount ₹</span><input id="discount" type="number" min="0" step="any" class="form-control form-control-sm text-end" style="width:110px" value="0"></div>
+    <div class="tot-row"><span>Taxable value</span><b id="tTax">₹ 0</b></div>
+    <div class="tot-row"><span>GST <span id="lbGm">3</span>% (metal)</span><b id="tGm">₹ 0</b></div>
+    <div class="tot-row"><span>GST <span id="lbGk">5</span>% (making)</span><b id="tGk">₹ 0</b></div>
+    <div class="border rounded p-2 my-2"><div class="small fw-semibold mb-1"><i class="bi bi-recycle me-1"></i>Old gold exchange</div>
+      <div class="input-group input-group-sm"><input id="ogWt" type="number" min="0" step="0.001" class="form-control" placeholder="Weight g"><select id="ogPur" class="form-select"><option>22K</option><option>24K</option><option>18K</option><option>14K</option></select></div>
+      <div class="tot-row pb-0"><span class="text-muted small">Less: exchange value</span><b id="tOg">₹ 0</b></div></div>
+    <div class="tot-row"><span>Round off</span><b id="tRound">₹ 0.00</b></div>
+    <div class="tot-row grand"><span>TOTAL</span><span id="tTotal">₹ 0</span></div>
+
+    <h6 class="card-title mt-3 mb-2">Payment <small class="text-muted fw-normal">(split allowed)</small></h6>
+    <div id="payRows"></div>
+    <div class="d-flex gap-2 mt-1"><button class="btn btn-sm btn-outline-secondary" id="addPay" type="button"><i class="bi bi-plus"></i> Split</button>
+      <button class="btn btn-sm btn-outline-success" id="payFull" type="button">Full payment</button></div>
+    <div class="tot-row mt-2"><span>Received</span><b id="tPaid">₹ 0</b></div>
+    <div class="tot-row"><span>Balance → outstanding</span><b id="tBal" class="text-danger">₹ 0</b></div>
+    <button class="btn btn-gold w-100 mt-2" id="saveInv"><i class="bi bi-check2-circle me-1"></i>Save &amp; print invoice</button>
+  </div></div></div>
+</div>
+
+<div class="modal fade" id="custModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="custForm">
+  <div class="modal-header"><h5 class="modal-title">Quick add customer</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body row g-2"><div class="col-12"><label class="form-label">Name</label><input class="form-control" id="cName" required></div>
+    <div class="col-6"><label class="form-label">Phone</label><input class="form-control" id="cPhone"></div><div class="col-6"><label class="form-label">City</label><input class="form-control" id="cCity"></div></div>
+  <div class="modal-footer"><button class="btn btn-primary">Add &amp; select</button></div></form></div></div>
+{% endblock %}
+{% block scripts %}
+<script>window.CATS = {{ categories|map(attribute='name')|list|tojson }}; window.CAT_IDS = {{ categories|map(attribute='id')|list|tojson }};</script>
+<script src="{{ url_for('static', filename='js/invoice.js') }}"></script>
+{% endblock %}

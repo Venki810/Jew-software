@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Sign in · JBSM</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>💎</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/icons/bootstrap-icons.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+</head>
+<body>
+<!-- full-page muted background: image + optional craftsmanship video + sparkles -->
+<div class="stage" aria-hidden="true">
+  <div class="bg-img"></div>
+  <!-- Drop your own MP4 at static/video/craftsmanship.mp4 (diamond cutting / gold smithing footage). Hidden automatically if missing. -->
+  <video autoplay muted loop playsinline preload="none" onerror="this.remove()"><source src="{{ url_for('static', filename='video/craftsmanship.mp4') }}" type="video/mp4"></video>
+  <div class="veil"></div>
+  <div class="sparkles" id="sparkles"></div>
+</div>
+
+<!-- live market rate ticker (first thing staff see) -->
+<div class="ticker" role="marquee" aria-label="Live metal rates">
+  <div class="ticker-label"><i class="bi bi-broadcast"></i> TODAY'S RATES</div>
+  <div class="ticker-track" id="tickerTrack"><span class="t-item">Loading rates…</span></div>
+</div>
+
+<div class="wrap">
+  <div class="login-card">
+    <div class="logo"><i class="bi bi-gem"></i></div>
+    <h1>Jewellery Billing Software Management</h1>
+    <div class="sub">Sign in to issue bills · Develop by Venkatesh.k</div>
+
+    <div class="nav-tabs-j" role="tablist">
+      <button class="on" data-pane="pPass"><i class="bi bi-key"></i>Password</button>
+      <button data-pane="pPin"><i class="bi bi-grid-3x3-gap"></i>PIN</button>
+      <button data-pane="pFp"><i class="bi bi-fingerprint"></i>Thumb</button>
+      <button data-pane="pNew"><i class="bi bi-person-plus"></i>Create</button>
+    </div>
+
+    <!-- 1. user id + password -->
+    <form class="pane on" id="pPass" autocomplete="on">
+      <div class="mb-2"><label class="form-label">User ID</label><input class="form-control" id="uid1" name="username" autocomplete="username" required autofocus></div>
+      <div class="mb-2"><label class="form-label">Password</label>
+        <div class="input-group"><input type="password" class="form-control" id="pw1" name="password" autocomplete="current-password" required><button class="btn" type="button" id="showPw" title="Show"><i class="bi bi-eye"></i></button></div></div>
+      <div class="form-check my-2"><input class="form-check-input" type="checkbox" id="remind"><label class="form-check-label small" for="remind">Remind me <span class="text-secondary">(keep my User ID &amp; stay signed in on this PC)</span></label></div>
+      <button class="btn btn-gold w-100" id="btnPass">Sign in</button>
+    </form>
+
+    <!-- 2. PIN keypad -->
+    <div class="pane" id="pPin">
+      <label class="form-label">User ID</label><input class="form-control" id="uid2" autocomplete="username">
+      <div class="pin-dots" id="pinDots"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="keypad" id="keypad">
+        {% for n in ['1','2','3','4','5','6','7','8','9'] %}<button type="button" data-k="{{ n }}">{{ n }}</button>{% endfor %}
+        <button type="button" class="fn" data-k="clear">Clear</button><button type="button" data-k="0">0</button><button type="button" class="fn" data-k="back"><i class="bi bi-backspace"></i></button>
+      </div>
+      <button class="btn btn-gold w-100 mt-3" id="btnPin" disabled>Sign in with PIN</button>
+      <div class="text-center small text-secondary mt-2">4 to 6 digit PIN · you can also type on the keyboard</div>
+    </div>
+
+    <!-- 3. fingerprint -->
+    <div class="pane text-center" id="pFp">
+      <div class="thumb" id="thumb" role="button" tabindex="0" title="Scan thumb"><i class="bi bi-fingerprint"></i></div>
+      <button class="btn btn-gold w-100" id="btnFp"><i class="bi bi-usb-symbol me-1"></i>Scan thumb to sign in</button>
+      <div class="small text-secondary mt-2">Works with USB scanners (Mantra, Morpho…) through the scanner's RD Service.{% if fp_demo %} <br><b class="text-warning">Demo mode:</b> without a scanner you'll be asked for a thumb code.{% endif %}</div>
+    </div>
+
+    <!-- 4. create account -->
+    <form class="pane" id="pNew" autocomplete="off">
+      {% if first_run %}<div class="alert alert-warning py-2 small">First run: this account becomes the <b>Admin</b>.</div>{% endif %}
+      <div class="row g-2">
+        <div class="col-12"><label class="form-label">Full name</label><input class="form-control" id="nName" required></div>
+        <div class="col-6"><label class="form-label">User ID</label><input class="form-control" id="nUid" required pattern="[A-Za-z0-9_.]{3,20}" title="3-20 letters, digits, . or _"></div>
+        <div class="col-6"><label class="form-label">Phone</label><input class="form-control" id="nPhone" inputmode="tel"></div>
+        <div class="col-6"><label class="form-label">Password</label><input type="password" class="form-control" id="nPw" minlength="6" required autocomplete="new-password"></div>
+        <div class="col-6"><label class="form-label">PIN (4–6 digits)</label><input class="form-control" id="nPin" inputmode="numeric" pattern="\d{4,6}" maxlength="6" required></div>
+      </div>
+      {% if not first_run %}
+      <div class="seg mt-3"><button type="button" class="on" data-v="admin">Admin Password</button><button type="button" data-v="dob">Date of Birth</button></div>
+      <div id="vAdmin"><input type="password" class="form-control" id="nAdminPw" placeholder="Ask your Admin to enter their password" autocomplete="off"><div class="small text-secondary mt-1">Account is active immediately.</div></div>
+      <div id="vDob" style="display:none"><input type="date" class="form-control" id="nDob"><div class="small text-secondary mt-1">An Admin must approve the account before first sign-in.</div></div>
+      {% endif %}
+      <button class="btn btn-gold w-100 mt-3" id="btnNew">Create account</button>
+    </form>
+
+    <div class="msg" id="msg" role="status"></div>
+    <div class="foot">© {{ today[:4] if today is defined else '2026' }} JBSM · Secure sign-in · <a href="#" id="forgot">Need help?</a></div>
+  </div>
+</div>
+<script>window.JBSM_FP_DEMO = {{ 'true' if fp_demo else 'false' }}; window.JBSM_FIRST_RUN = {{ 'true' if first_run else 'false' }};</script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script src="{{ url_for('static', filename='js/login.js') }}"></script>
+</body>
+</html>
